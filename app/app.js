@@ -367,7 +367,10 @@ function applyReceipt() {
 function openSettings() {
   const c = config(), f = $('#settingsForm');
   f.user.value = c.user;
-  f.token.value = c.token;
+  f.token.value = '';
+  f.token.required = !c.token;
+  f.token.placeholder = c.token ? 'gespeichert – leer lassen zum Behalten' : 'github_pat_…';
+  $('#tokenState').textContent = c.token ? '✓ gespeichert' : '';
   f.repo.value = c.repo;
   f.keywords.value = c.keywords;
   $('#advanced').open = !f.repo.value;
@@ -378,7 +381,8 @@ function saveSettings(e) {
   e.preventDefault();
   const f = e.target;
   ls.set('user', f.user.value.trim());
-  ls.set('token', f.token.value.trim());
+  if (f.token.value.trim()) ls.set('token', f.token.value.trim());
+  $('#pairedNote').hidden = true;
   ls.set('keywords', f.keywords.value.trim() || Receipt.DEFAULT_KEYWORDS.join(', '));
   const cfg = window.APP_CONFIG || {};
   ls.set('repo', f.repo.value.trim() === (cfg.dataRepo || '') ? '' : f.repo.value.trim());
@@ -429,13 +433,14 @@ async function copyPairLink() {
 
 /** Übernimmt Token aus einem Einrichtungslink (#setup=…) und entfernt ihn sofort aus der Adresszeile. */
 function consumeSetupLink() {
-  if (!location.hash.startsWith('#setup=')) return false;
   const params = new URLSearchParams(location.hash.slice(1));
-  const token = params.get('setup');
-  history.replaceState(null, '', location.pathname + location.search);
+  const query = new URLSearchParams(location.search);
+  const token = params.get('setup') || query.get('setup');
   if (!token) return false;
+  const repo = params.get('repo') || query.get('repo');
+  history.replaceState(null, '', location.pathname);
+  if (repo) ls.set('repo', repo);
   ls.set('token', token);
-  if (params.get('repo')) ls.set('repo', params.get('repo'));
   return true;
 }
 
@@ -474,10 +479,17 @@ function init() {
   $('#receiptStep2').addEventListener('input', updateReceiptBtn);
   $('#receiptStep2').addEventListener('change', updateReceiptBtn);
 
+  window.addEventListener('hashchange', () => {
+    if (!consumeSetupLink()) return;
+    if ($('#settingsDialog').open) $('#settingsDialog').close();
+    toast('Gerät verbunden ✓');
+    if (!config().user) { openSettings(); $('#pairedNote').hidden = false; }
+    reload();
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reload(true); });
   if (paired) {
     toast('Gerät verbunden ✓');
-    if (!config().user) { openSettings(); $('#settingsForm').user.focus(); }
+    if (!config().user) { openSettings(); $('#pairedNote').hidden = false; $('#settingsForm').user.focus(); }
   }
   reload();
 }
