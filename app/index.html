@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="Gläschen">
   <title>Gläschen-Vorrat</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫙</text></svg>">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <header>
@@ -24,7 +24,7 @@
       <span><span id="totalLabel">Gläschen im Schrank</span><br><small id="sorts">0 Sorten</small></span>
     </div>
     <div class="actions">
-      <button id="receiptBtn" class="primary">📷 Kassenbon</button>
+      <button id="receiptBtn" class="primary">📄 Bon / Bestellung</button>
       <button id="addBtn" class="secondary">＋ Manuell</button>
     </div>
     <input id="search" type="search" placeholder="Suchen, z. B. Karotte" autocomplete="off">
@@ -66,16 +66,16 @@
   <!-- Kassenbon -->
   <dialog id="receiptDialog" class="wide">
     <div id="receiptStep1">
-      <h2>Kassenbon hochladen</h2>
-      <p class="hint">Fotografiert den Bon möglichst gerade und gut beleuchtet. Die Texterkennung läuft direkt auf eurem Gerät, das Bild wird nirgends hochgeladen.</p>
-      <label class="file">
-        <input id="receiptFile" type="file" accept="image/*">
-        <span>📷 Foto aufnehmen oder auswählen</span>
+      <h2>Bon oder Bestellung hochladen</h2>
+      <p class="hint">Foto vom Kassenbon, Screenshot, PDF oder E-Mail (.eml) einer Online-Bestellung. Alles wird direkt auf eurem Gerät ausgelesen, nichts wird hochgeladen.</p>
+      <label class="file" id="dropZone">
+        <input id="receiptFile" type="file" accept="image/*,application/pdf,.pdf,.eml,message/rfc822,.html,.htm,text/html,.txt,text/plain">
+        <span>📷 Foto oder 📄 Dokument auswählen<small>oder hierher ziehen</small></span>
       </label>
       <progress id="ocrProgress" max="1" value="0" hidden></progress>
       <p id="ocrStatus" class="hint"></p>
       <details>
-        <summary>…oder Text einfügen (z. B. aus dem digitalen Bon)</summary>
+        <summary>…oder Text einfügen (z. B. aus der Bestell-E-Mail)</summary>
         <textarea id="receiptText" rows="6" placeholder="HIPP KAROTTE 190G 0,95 B&#10;2 Stk x 0,95"></textarea>
         <button type="button" id="parseText" class="secondary">Text auswerten</button>
       </details>
@@ -133,8 +133,9 @@
   <datalist id="brands"></datalist>
   <div id="toast" class="toast" role="status"></div>
 
-  <script src="config.js?v=4"></script>
-  <script src="receipt.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="config.js?v=5"></script>
+  <script src="receipt.js?v=5"></script>
+  <script src="docs.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

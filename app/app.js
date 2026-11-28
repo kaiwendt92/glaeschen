@@ -274,46 +274,27 @@ function deleteItem() {
 }
 
 /* ---------- Dialog: Kassenbon ---------- */
-let tesseractLoading;
-function loadTesseract() {
-  if (window.Tesseract) return Promise.resolve();
-  tesseractLoading ||= new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-    s.onload = resolve; s.onerror = () => { tesseractLoading = null; reject(new Error('Texterkennung konnte nicht geladen werden (offline?)')); };
-    document.head.appendChild(s);
-  });
-  return tesseractLoading;
-}
-
 function openReceipt() {
   $('#receiptStep1').hidden = false;
   $('#receiptStep2').hidden = true;
   $('#receiptFile').value = '';
   $('#receiptText').value = '';
   $('#ocrProgress').hidden = true;
+  $('#ocrStatus').textContent = '';
   $('#receiptDialog').showModal();
 }
 
-async function runOcr(file) {
+async function runExtract(file) {
   const bar = $('#ocrProgress'), status = $('#ocrStatus');
-  bar.hidden = false; bar.value = 0; status.textContent = 'Lade Texterkennung…';
+  bar.hidden = false; bar.value = 0; status.textContent = 'Lese Dokument…';
   try {
-    await loadTesseract();
-    const worker = await Tesseract.createWorker('deu', 1, {
-      logger: m => {
-        if (m.status === 'recognizing text') { bar.value = m.progress; status.textContent = `Lese Kassenbon… ${Math.round(m.progress * 100)} %`; }
-        else status.textContent = 'Bereite vor…';
-      },
-    });
-    const { data } = await worker.recognize(file);
-    await worker.terminate();
-    status.textContent = '';
-    bar.hidden = true;
-    showReview(data.text);
+    const text = await Docs.extractText(file, (msg, p) => { status.textContent = msg; if (p != null) bar.value = p; });
+    bar.hidden = true; status.textContent = '';
+    if (!text || !text.trim()) throw new Error('Im Dokument wurde kein Text gefunden.');
+    showReview(text);
   } catch (e) {
     bar.hidden = true;
-    status.textContent = 'Fehler: ' + e.message + ' – du kannst den Text auch unten einfügen.';
+    status.textContent = 'Fehler: ' + e.message + ' Du kannst den Text auch unten einfügen.';
   }
 }
 
@@ -472,7 +453,11 @@ function init() {
   $('#copyLink').addEventListener('click', copyPairLink);
   $('#resetKeywords').addEventListener('click', () => { $('#settingsForm').keywords.value = Receipt.DEFAULT_KEYWORDS.join(', '); });
 
-  $('#receiptFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) runOcr(f); });
+  $('#receiptFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) runExtract(f); });
+  const drop = $('#dropZone');
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) runExtract(f); });
   $('#parseText').addEventListener('click', () => { const t = $('#receiptText').value; if (t.trim()) showReview(t); });
   $('#receiptBack').addEventListener('click', openReceipt);
   $('#receiptApply').addEventListener('click', applyReceipt);
