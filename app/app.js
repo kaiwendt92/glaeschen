@@ -386,8 +386,62 @@ function saveSettings(e) {
   reload();
 }
 
+/* ---------- Gerät verbinden (QR-Code) ---------- */
+let qrLoading;
+function loadQr() {
+  if (window.qrcode) return Promise.resolve();
+  qrLoading ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
+    s.onload = resolve; s.onerror = () => { qrLoading = null; reject(new Error('QR-Code konnte nicht geladen werden (offline?)')); };
+    document.head.appendChild(s);
+  });
+  return qrLoading;
+}
+
+function pairLink() {
+  const c = config();
+  const params = new URLSearchParams({ setup: c.token });
+  if (ls.get('repo')) params.set('repo', ls.get('repo'));
+  return location.origin + location.pathname + '#' + params.toString();
+}
+
+async function openPair() {
+  const token = $('#settingsForm').token.value.trim() || config().token;
+  if (!token) { toast('Bitte zuerst einen Token eintragen.', true); return; }
+  if (token !== config().token) ls.set('token', token);
+  const box = $('#qr');
+  box.textContent = 'Lade QR-Code…';
+  $('#pairDialog').showModal();
+  try {
+    await loadQr();
+    const qr = qrcode(0, 'M');
+    qr.addData(pairLink());
+    qr.make();
+    box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  } catch (e) { box.textContent = e.message; }
+}
+
+async function copyPairLink() {
+  try { await navigator.clipboard.writeText(pairLink()); toast('Link kopiert – auf dem anderen Gerät im Browser öffnen.'); }
+  catch { toast('Kopieren nicht möglich.', true); }
+}
+
+/** Übernimmt Token aus einem Einrichtungslink (#setup=…) und entfernt ihn sofort aus der Adresszeile. */
+function consumeSetupLink() {
+  if (!location.hash.startsWith('#setup=')) return false;
+  const params = new URLSearchParams(location.hash.slice(1));
+  const token = params.get('setup');
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!token) return false;
+  ls.set('token', token);
+  if (params.get('repo')) ls.set('repo', params.get('repo'));
+  return true;
+}
+
 /* ---------- Start ---------- */
 function init() {
+  const paired = consumeSetupLink();
   try { const c = JSON.parse(ls.get('cache', 'null')); if (c) view = normalize(c); } catch { /* ignore */ }
   render();
 
@@ -409,6 +463,8 @@ function init() {
   $('#itemForm').addEventListener('submit', submitItem);
   $('#deleteBtn').addEventListener('click', deleteItem);
   $('#settingsForm').addEventListener('submit', saveSettings);
+  $('#pairBtn').addEventListener('click', openPair);
+  $('#copyLink').addEventListener('click', copyPairLink);
   $('#resetKeywords').addEventListener('click', () => { $('#settingsForm').keywords.value = Receipt.DEFAULT_KEYWORDS.join(', '); });
 
   $('#receiptFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) runOcr(f); });
@@ -419,6 +475,10 @@ function init() {
   $('#receiptStep2').addEventListener('change', updateReceiptBtn);
 
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reload(true); });
+  if (paired) {
+    toast('Gerät verbunden ✓');
+    if (!config().user) { openSettings(); $('#settingsForm').user.focus(); }
+  }
   reload();
 }
 

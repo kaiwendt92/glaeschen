@@ -110,8 +110,22 @@
         <label>Suchbegriffe für den Kassenbon (kommagetrennt)<textarea name="keywords" rows="3"></textarea></label>
         <button type="button" id="resetKeywords" class="link">Standard-Suchbegriffe wiederherstellen</button>
       </details>
+      <button type="button" id="pairBtn" class="secondary pair">📱 Weiteres Gerät verbinden</button>
       <div class="buttons"><span class="spacer"></span><button type="button" data-close="1" class="secondary">Abbrechen</button><button type="submit" class="primary">Speichern</button></div>
     </form>
+  </dialog>
+
+  <!-- Gerät verbinden -->
+  <dialog id="pairDialog">
+    <h2>Weiteres Gerät verbinden</h2>
+    <p class="hint">Scanne den Code mit der Kamera des iPads oder Handys. Die App öffnet sich dort fertig eingerichtet.</p>
+    <div id="qr" class="qr"></div>
+    <p class="hint warn">Der Code enthält euren Zugangsschlüssel. Zeigt ihn nur auf euren eigenen Geräten und macht keinen Screenshot davon.</p>
+    <div class="buttons">
+      <button type="button" id="copyLink" class="secondary">Link kopieren</button>
+      <span class="spacer"></span>
+      <button type="button" data-close="1" class="primary">Fertig</button>
+    </div>
   </dialog>
 
   <datalist id="names"></datalist>
