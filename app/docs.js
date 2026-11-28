@@ -142,7 +142,12 @@
         if (!row) rows.push(row = { y, parts: [] });
         row.parts.push({ x, s: it.str, w: it.width || 0 });
       }
-      rows.sort((a, b) => b.y - a.y).forEach(r => {
+      rows.sort((a, b) => b.y - a.y);
+      // typischen Zeilenabstand ermitteln; deutlich größere Abstände = Leerzeile (Blockgrenze)
+      const gaps = rows.slice(1).map((r, k) => rows[k].y - r.y).filter(g => g > 0).sort((a, b) => a - b);
+      const lineGap = gaps.length ? gaps[Math.floor(gaps.length / 3)] : 12;
+      rows.forEach((r, k) => {
+        if (k > 0 && rows[k - 1].y - r.y > lineGap * 1.6) out.push('');
         r.parts.sort((a, b) => a.x - b.x);
         let line = '', end = null;
         for (const pt of r.parts) {
@@ -151,6 +156,7 @@
         }
         out.push(line);
       });
+      out.push('');
     }
     let text = out.join('\n');
     // Gescanntes PDF ohne Textebene → Seiten rendern und OCR
