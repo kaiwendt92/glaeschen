@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6efe6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Gläschen">
+  <title>Gläschen-Vorrat</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫙</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="top">
+      <h1>Gläschen-Vorrat</h1>
+      <div class="top-actions">
+        <button id="sync" class="sync" title="Neu laden">✓ gespeichert</button>
+        <button id="settingsBtn" class="icon" aria-label="Einstellungen">⚙︎</button>
+      </div>
+    </div>
+    <div class="summary">
+      <span id="total" class="big">0</span>
+      <span><span id="totalLabel">Gläschen im Schrank</span><br><small id="sorts">0 Sorten</small></span>
+    </div>
+    <div class="actions">
+      <button id="receiptBtn" class="primary">📷 Kassenbon</button>
+      <button id="addBtn" class="secondary">＋ Manuell</button>
+    </div>
+    <input id="search" type="search" placeholder="Suchen, z. B. Karotte" autocomplete="off">
+  </header>
+
+  <main>
+    <ul id="list" class="list"></ul>
+
+    <section id="emptySection" hidden>
+      <h2>Aufgebraucht – nachkaufen?</h2>
+      <ul id="emptyList" class="list"></ul>
+    </section>
+
+    <details class="history">
+      <summary>Verlauf</summary>
+      <ul id="log"></ul>
+    </details>
+  </main>
+
+  <!-- Hinzufügen / Bearbeiten -->
+  <dialog id="itemDialog">
+    <form id="itemForm" autocomplete="off">
+      <h2 id="itemTitle">Gläschen hinzufügen</h2>
+      <label>Sorte<input name="name" required placeholder="z. B. Karotte mit Kartoffel" list="names"></label>
+      <label>Marke<input name="brand" placeholder="z. B. HiPP" list="brands"></label>
+      <div class="row">
+        <label><span id="countLabel">Anzahl</span><input name="count" type="number" min="0" value="1" inputmode="numeric" required></label>
+        <label>MHD (optional)<input name="bestBefore" type="date"></label>
+      </div>
+      <div class="buttons">
+        <button type="button" id="deleteBtn" class="danger" hidden>Entfernen</button>
+        <span class="spacer"></span>
+        <button type="button" data-close="1" class="secondary">Abbrechen</button>
+        <button type="submit" class="primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Kassenbon -->
+  <dialog id="receiptDialog" class="wide">
+    <div id="receiptStep1">
+      <h2>Kassenbon hochladen</h2>
+      <p class="hint">Fotografiert den Bon möglichst gerade und gut beleuchtet. Die Texterkennung läuft direkt auf eurem Gerät, das Bild wird nirgends hochgeladen.</p>
+      <label class="file">
+        <input id="receiptFile" type="file" accept="image/*">
+        <span>📷 Foto aufnehmen oder auswählen</span>
+      </label>
+      <progress id="ocrProgress" max="1" value="0" hidden></progress>
+      <p id="ocrStatus" class="hint"></p>
+      <details>
+        <summary>…oder Text einfügen (z. B. aus dem digitalen Bon)</summary>
+        <textarea id="receiptText" rows="6" placeholder="HIPP KAROTTE 190G 0,95 B&#10;2 Stk x 0,95"></textarea>
+        <button type="button" id="parseText" class="secondary">Text auswerten</button>
+      </details>
+      <div class="buttons"><span class="spacer"></span><button type="button" data-close="1" class="secondary">Abbrechen</button></div>
+    </div>
+    <div id="receiptStep2" hidden>
+      <h2>Erkannte Gläschen prüfen</h2>
+      <p class="hint">Korrigiert Sorte, Marke und Anzahl, falls nötig. Nur angehakte Zeilen werden übernommen.</p>
+      <table class="review"><tbody id="reviewBody"></tbody></table>
+      <details id="otherSection">
+        <summary>Weitere Positionen vom Bon</summary>
+        <table class="review"><tbody id="otherBody"></tbody></table>
+      </details>
+      <div class="buttons">
+        <button type="button" id="receiptBack" class="secondary">Zurück</button>
+        <span class="spacer"></span>
+        <button type="button" id="receiptApply" class="primary">Übernehmen</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Einstellungen -->
+  <dialog id="settingsDialog">
+    <form id="settingsForm" autocomplete="off">
+      <h2>Einstellungen</h2>
+      <label>Dein Name (für den Verlauf)<input name="user" placeholder="z. B. Kai"></label>
+      <label>GitLab-Token<input name="token" type="password" required placeholder="glpat-…"></label>
+      <p class="hint">Access Token mit Scope <code>api</code> und mindestens Rolle Developer. Er bleibt nur in diesem Browser gespeichert.</p>
+      <details id="advanced">
+        <summary>Erweitert</summary>
+        <label>GitLab-API-URL<input name="apiUrl" placeholder="https://gitlab.com/api/v4"></label>
+        <label>Projekt-ID<input name="projectId" placeholder="12345678"></label>
+        <label>Suchbegriffe für den Kassenbon (kommagetrennt)<textarea name="keywords" rows="3"></textarea></label>
+        <button type="button" id="resetKeywords" class="link">Standard-Suchbegriffe wiederherstellen</button>
+      </details>
+      <div class="buttons"><span class="spacer"></span><button type="button" data-close="1" class="secondary">Abbrechen</button><button type="submit" class="primary">Speichern</button></div>
+    </form>
+  </dialog>
+
+  <datalist id="names"></datalist>
+  <datalist id="brands"></datalist>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="config.js"></script>
+  <script src="receipt.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
