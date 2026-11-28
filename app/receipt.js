@@ -9,7 +9,7 @@
   const QTY_LEADING = /^\s*(\d{1,2})\s*[x×]\s+(?=\D)/i;                       // "3 x HiPP …" / "3x HiPP …"
   const QTY_LABEL = /\b(?:menge|anzahl|st(?:ü|ue)ckzahl|qty|quantity)\s*:?\s*(\d{1,3})(?![\d.,])/i;
   const PACK = /\b(\d{1,2})\s*er[\s-]?(?:pack(?:ung)?|set|karton)\b|\(?\b(\d{1,2})\s*[x×]\s*\d{2,4}\s*g\b\)?/i;
-  const TOTALS = /\b(summe|zwischensumme|gesamtsumme|gesamt|zu zahlen|bar|gegeben|r[uü]ckgeld|mwst|ust|netto|brutto|steuer|ec[- ]?karte|girocard|visa|mastercard|paypal|kartenzahlung|betrag|rechnungsbetrag|payback|bonus|rabatt|versand|versandkosten|lieferkosten|gutschein)\b/i;
+  const TOTALS = /summe|gesamt|betrag|versand|lieferkosten|gutschein|rabatt|r[uü]ckgeld|kartenzahlung|\b(zu zahlen|bar|gegeben|mwst|ust|netto|brutto|steuer|ec[- ]?karte|girocard|visa|mastercard|paypal|payback|bonus)\b/i;
 
   const NON_FOOD = /(feucht)?t(ü|ue)cher|windel|creme|shampoo|lotion|pflege|waschgel|badezusatz|schnuller|sauger|flasche|zahnb(ü|ue)rste|wipes|puder|\b(ö|oe)l\b/i;
 
