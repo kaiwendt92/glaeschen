@@ -378,7 +378,7 @@ function saveSettings(e) {
 
 /* ---------- Barcode scannen & austragen ---------- */
 const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
-let zxingLoading, scanReader = null, scanStream = null, scanBusy = false;
+let zxingLoading, scanReader = null, scanStream = null, scanBusy = false, scanMode = 'out';
 
 function loadZxing() {
   if (window.ZXing) return Promise.resolve();
@@ -438,8 +438,16 @@ async function startCamera() {
   }
 }
 
-function openScan() {
+function setScanMode(mode) {
+  scanMode = mode;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  $('#scanTitle').textContent = mode === 'in' ? 'Gläschen einlagern' : 'Gläschen austragen';
+  $('#scanDialog').classList.toggle('mode-in', mode === 'in');
+}
+
+function openScan(mode = 'out') {
   if (!config().token) { openSettings(); return; }
+  setScanMode(mode);
   $('#scanDialog').showModal();
   startCamera();
 }
@@ -460,32 +468,41 @@ function onBarcode(ean) {
   feedback();
   stopCamera();
   const it = itemForBarcode(ean);
-  if (it && it.count > 0) return consumeScanned(it, ean);
+  if (scanMode === 'in') {
+    const ref = view.barcodes?.[ean];
+    if (it) return applyScan(it, ean, +1);
+    if (ref) return applyScan({ id: uid(), name: ref.name, brand: ref.brand }, ean, +1, true);   // Sorte war gelöscht
+    return showPicker(ean, null);
+  }
+  if (it && it.count > 0) return applyScan(it, ean, -1);
   showPicker(ean, it);
 }
 
-function consumeScanned(it, ean, remember) {
-  const id = it.id;
+/** Bucht ein gescanntes Gläschen aus (−1) oder ein (+1); remember = Barcode-Zuordnung speichern. */
+function applyScan(it, ean, delta, remember) {
+  const { id, name, brand = '' } = it;
   act(d => {
-    if (remember) d.barcodes[ean] = { id, name: it.name, brand: it.brand || '' };
-    applyAdd(d, { id }, -1, 'gescannt');
-  }, `Gescannt: −1 ${label(it)}`);
-  const now = view.items.find(i => i.id === id);
+    if (remember) d.barcodes[ean] = { id, name, brand };
+    applyAdd(d, { id, name, brand }, delta, delta < 0 ? 'gescannt' : 'gescannt (eingelagert)');
+  }, `Gescannt: ${delta < 0 ? '−1' : '+1'} ${label(it)}`);
+  const now = view.items.find(i => i.id === id) || findItem(view, { name, brand });
+  const count = now ? now.count : 0;
   showScanResult(`
     <div class="scan-ok">
-      <div class="big-check">✓</div>
+      <div class="big-check ${delta > 0 ? 'in' : ''}">${delta > 0 ? '＋' : '✓'}</div>
       <div class="what">${esc(label(it))}</div>
-      <div class="hint">ausgetragen – noch ${now ? now.count : 0} im Schrank</div>
+      <div class="hint">${delta < 0 ? `ausgetragen – noch ${count} im Schrank` : `eingelagert – jetzt ${count} im Schrank`}</div>
       <button type="button" class="link" id="undoScan">Rückgängig</button>
       ${remember ? '' : '<br><button type="button" class="link" id="reassign">Falsches Gläschen? Neu zuordnen</button>'}
     </div>`);
+  const target = () => (now ? { id: now.id } : { id, name, brand });
   $('#undoScan').onclick = () => {
-    act(d => applyAdd(d, { id }, +1, 'Scan rückgängig'), `Scan rückgängig: ${label(it)}`);
+    act(d => applyAdd(d, target(), -delta, 'Scan rückgängig'), `Scan rückgängig: ${label(it)}`);
     showScanResult('<div class="scan-ok"><div class="what">Rückgängig gemacht</div></div>');
   };
   const re = $('#reassign');
   if (re) re.onclick = () => {
-    act(d => { applyAdd(d, { id }, +1, 'Scan rückgängig'); delete d.barcodes[ean]; }, `Barcode-Zuordnung gelöscht: ${label(it)}`);
+    act(d => { applyAdd(d, target(), -delta, 'Scan rückgängig'); delete d.barcodes[ean]; }, `Barcode-Zuordnung gelöscht: ${label(it)}`);
     showPicker(ean, null);
   };
 }
@@ -516,34 +533,55 @@ function similarity(a, b) {
 }
 
 async function showPicker(ean, emptyItem) {
+  const adding = scanMode === 'in';
   showScanResult(`<p class="hint">Barcode ${esc(ean)} – suche Produkt…</p>`);
   $('#scanAgain').hidden = true;
   const product = await lookupProduct(ean);
   const productLabel = product ? [product.brand, product.name].filter(Boolean).join(' ') : '';
-  const stock = view.items.filter(i => i.count > 0)
+  const pool = view.items.filter(i => adding || i.count > 0)
     .map(i => ({ i, score: productLabel ? similarity(productLabel, label(i)) : 0 }))
     .sort((a, b) => b.score - a.score || label(a.i).localeCompare(label(b.i), 'de'));
-  const best = stock[0]?.score >= 0.5 ? stock[0].i.id : null;
+  const best = pool[0]?.score >= 0.5 ? pool[0].i.id : null;
+  const guessBrand = product?.brand ? (Receipt.cleanName(product.brand).brand || product.brand) : '';
+  const guessName = product?.name || '';
 
   showScanResult(`
     ${emptyItem ? `<p class="hint warn">„${esc(label(emptyItem))}“ ist laut Vorrat schon aufgebraucht.</p>` : ''}
     <p><b>Welches Gläschen ist das?</b><br><span class="hint">${productLabel ? 'Erkannt: ' + esc(productLabel) + '. ' : ''}Einmal auswählen, ab dann wird es automatisch erkannt.</span></p>
-    <input id="pickSearch" type="search" placeholder="Suchen…" autocomplete="off">
-    <ul class="pick-list" id="pickList"></ul>`);
+    ${adding ? `
+      <details class="new-sort" ${pool.length && best ? '' : 'open'}>
+        <summary>➕ Neue Sorte anlegen</summary>
+        <form id="newSortForm" autocomplete="off">
+          <input name="brand" placeholder="Marke" list="brands" value="${esc(guessBrand)}">
+          <input name="name" placeholder="Sorte, z. B. Karotte mit Kartoffel" list="names" required value="${esc(guessName)}">
+          <button class="primary">Anlegen &amp; einlagern</button>
+        </form>
+      </details>` : ''}
+    ${pool.length ? `<input id="pickSearch" type="search" placeholder="${adding ? 'Oder vorhandene Sorte suchen…' : 'Suchen…'}" autocomplete="off">
+    <ul class="pick-list" id="pickList"></ul>` : (adding ? '' : '<p class="empty-hint">Keine Gläschen im Vorrat.</p>')}`);
   $('#scanAgain').hidden = false;
+
+  if (adding) $('#newSortForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = e.target.name.value.trim(), brand = e.target.brand.value.trim();
+    if (!name) return;
+    const existing = findItem(view, { name, brand });
+    applyScan(existing || { id: uid(), name, brand }, ean, +1, true);
+  });
+  if (!pool.length) return;
   const renderList = () => {
     const q = norm($('#pickSearch').value);
-    $('#pickList').innerHTML = stock.filter(s => !q || norm(label(s.i)).includes(q)).map(s => `
-      <li><button type="button" data-pick="${esc(s.i.id)}" class="${s.i.id === best ? 'suggested' : ''}">
-        <span>${esc(label(s.i))}</span><small>${s.i.count}×${s.i.id === best ? ' · Vorschlag' : ''}</small></button></li>`).join('') ||
-      '<li class="empty-hint">Keine passenden Gläschen im Vorrat.</li>';
+    $('#pickList').innerHTML = pool.filter(p => !q || norm(label(p.i)).includes(q)).map(p => `
+      <li><button type="button" data-pick="${esc(p.i.id)}" class="${p.i.id === best ? 'suggested' : ''}">
+        <span>${esc(label(p.i))}</span><small>${p.i.count}×${p.i.id === best ? ' · Vorschlag' : ''}</small></button></li>`).join('') ||
+      '<li class="empty-hint">Nichts gefunden.</li>';
   };
   renderList();
   $('#pickSearch').addEventListener('input', renderList);
   $('#pickList').addEventListener('click', e => {
-    const b = e.target.closest('[data-pick]'); if (!b) return;
-    const it = view.items.find(i => i.id === b.dataset.pick);
-    if (it) consumeScanned(it, ean, true);
+    const btn = e.target.closest('[data-pick]'); if (!btn) return;
+    const it = view.items.find(i => i.id === btn.dataset.pick);
+    if (it) applyScan(it, ean, adding ? +1 : -1, true);
   });
 }
 
@@ -609,7 +647,13 @@ function init() {
 
   $('#search').addEventListener('input', render);
   $('#addBtn').addEventListener('click', () => openItemDialog());
-  $('#scanBtn').addEventListener('click', openScan);
+  $('#scanBtn').addEventListener('click', () => openScan('out'));
+  $('#scanInBtn').addEventListener('click', () => openScan('in'));
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+    if (scanMode === b.dataset.mode) return;
+    setScanMode(b.dataset.mode);
+    if ($('#scanCamera').hidden) startCamera();
+  }));
   $('#scanAgain').addEventListener('click', startCamera);
   $('#scanDialog').addEventListener('close', stopCamera);
   $('#eanForm').addEventListener('submit', e => { e.preventDefault(); const v = e.target.ean.value.trim(); e.target.reset(); scanBusy = false; onBarcode(v); });

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="Gläschen">
   <title>Gläschen-Vorrat</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫙</text></svg>">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
   <header>
@@ -23,7 +23,10 @@
       <span id="total" class="big">0</span>
       <span><span id="totalLabel">Gläschen im Schrank</span><br><small id="sorts">0 Sorten</small></span>
     </div>
-    <button id="scanBtn" class="scan-btn">📷 Gläschen scannen &amp; austragen</button>
+    <div class="scan-row">
+      <button id="scanBtn" class="scan-btn">📷 Austragen</button>
+      <button id="scanInBtn" class="scan-btn in">📷 Einlagern</button>
+    </div>
     <div class="actions">
       <button id="receiptBtn" class="secondary">📄 Bon / Bestellung</button>
       <button id="addBtn" class="secondary">＋ Manuell</button>
@@ -119,7 +122,11 @@
 
   <!-- Barcode scannen -->
   <dialog id="scanDialog" class="wide">
-    <h2>Gläschen scannen</h2>
+    <h2 id="scanTitle">Gläschen austragen</h2>
+    <div class="segmented" role="group" aria-label="Modus">
+      <button type="button" data-mode="out" class="active">− Austragen</button>
+      <button type="button" data-mode="in">＋ Einlagern</button>
+    </div>
     <div id="scanCamera">
       <div class="video-wrap"><video id="scanVideo" playsinline muted></video><div class="aim"></div></div>
       <p id="scanStatus" class="hint">Barcode des Gläschens in den Rahmen halten.</p>
@@ -156,6 +163,6 @@
   <script src="config.js?v=5"></script>
   <script src="receipt.js?v=7"></script>
   <script src="docs.js?v=7"></script>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
