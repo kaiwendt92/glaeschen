@@ -5,67 +5,57 @@ Kleine Web-App, mit der ihr seht, welche Babygläschen noch im Schrank stehen.
 - **Kassenbon fotografieren** → Gläschen werden erkannt, ihr prüft kurz und übernehmt sie
 - **Manuell hinzufügen**, **bearbeiten** oder **entfernen**
 - **−/+** direkt in der Liste, wenn ein Gläschen gegessen wurde
-- MHD optional (wird in Gelb angezeigt, wenn es in ≤ 14 Tagen abläuft, und in Rot, wenn es abgelaufen ist)
-- Liste „Aufgebraucht – nachkaufen?“ und ein Verlauf, wer was geändert hat
-- Funktioniert auf dem Handy und lässt sich zum Home-Bildschirm hinzufügen
+- MHD optional (gelb: läuft in ≤ 14 Tagen ab, rot: abgelaufen)
+- Liste „Aufgebraucht – nachkaufen?“ und Verlauf, wer was geändert hat
+- Für das Handy gemacht und lässt sich zum Home-Bildschirm hinzufügen
 
-## So funktioniert's
+## Aufbau
 
 | Teil | Wo |
 |---|---|
-| App (HTML/JS) | GitLab Pages, gebaut aus `app/` über `.gitlab-ci.yml` |
-| Daten | `inventory.json` im Branch **`data`** desselben Repos (wird beim ersten Speichern automatisch angelegt) |
+| App (HTML/JS) | Dieses Repo, veröffentlicht über GitHub Pages (`.github/workflows/pages.yml`) |
+| Daten | `inventory.json` im **privaten** Repo `kaiwendt92/glaeschen-daten` |
 | Kassenbon-Erkennung | [Tesseract.js](https://tesseract.projectnaptha.com/) direkt im Browser, das Foto verlässt das Gerät nicht |
 
-Jede Änderung ist ein Commit im Branch `data`. Damit habt ihr ein komplettes Änderungsprotokoll und könnt jederzeit zurückrollen.
-Ändert ihr beide gleichzeitig etwas, erkennt die App den Konflikt und führt die Änderungen automatisch zusammen.
+Dieses Repo enthält nur Code. Der Vorrat ist nur mit einem Token lesbar, der Zugriff auf das private Daten-Repo hat.
+Jede Änderung ist ein Commit im Daten-Repo. Damit habt ihr eine komplette Historie und könnt jederzeit zurückrollen.
+Ändert ihr beide gleichzeitig etwas, führt die App die Änderungen automatisch zusammen.
 
-## Einrichtung (einmalig, ca. 5 Minuten)
+## Token einrichten (einmalig)
 
-1. **Projekt anlegen**: In GitLab ein neues, **privates** Projekt erstellen, z. B. `glaeschen`.
-2. **Code hochladen**:
-   ```bash
-   cd glaeschen
-   git remote add origin git@gitlab.com:<euer-name>/glaeschen.git
-   git push -u origin main
-   ```
-3. **Pipeline abwarten**: Unter *Build → Pipelines* läuft der Job `pages`. Danach findet ihr die URL unter *Deploy → Pages*.
-4. **Zugriff auf Pages einschränken** (empfohlen): *Settings → General → Visibility → Pages* auf „Only Project Members“ stellen.
-   Die Daten sind ohnehin nur mit Token lesbar, so ist aber auch die Seite selbst nicht öffentlich.
-5. **Partnerin einladen**: *Manage → Members*, Rolle **Developer**.
-6. **Token erstellen** (jede Person ihren eigenen):
-   *Avatar → Edit profile → Access tokens → Add new token*, Scope **`api`**, Ablaufdatum nach Wunsch.
-   Alternativ gibt es einen Projekt-Token unter *Settings → Access tokens* (Rolle Developer, Scope `api`). Projekt-Tokens sind auf gitlab.com aber an bestimmte Tarife gebunden, auf selbst gehosteten Instanzen nicht.
-7. **App öffnen** → das Einstellungsfenster erscheint automatisch → Namen und Token eintragen → Speichern.
-   Projekt-ID und API-URL trägt die Pipeline automatisch ein.
+1. GitHub → *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*
+2. **Repository access:** *Only select repositories* → `glaeschen-daten`
+3. **Permissions → Repository permissions → Contents:** *Read and write*
+4. Ablaufdatum wählen (bis zu 1 Jahr) → Token erzeugen und kopieren
+5. App öffnen → Einstellungen erscheinen automatisch → Namen und Token eintragen
 
-> **Tipp:** Öffnet die Seite auf dem Handy und wählt „Zum Home-Bildschirm“. Dann verhält sie sich wie eine App.
+Gebt beide denselben Token ein, also auf deinem Handy und auf dem deiner Partnerin, jede Person mit dem eigenen Namen.
+Der Token kann nur dieses eine Daten-Repo lesen und schreiben, sonst nichts.
+Läuft er ab, erzeugt ihr einen neuen und tragt ihn in den Einstellungen ein.
 
-## Hinweise zur Kassenbon-Erkennung
+> **Tipp:** Seite auf dem Handy öffnen → „Zum Home-Bildschirm“. Dann verhält sie sich wie eine App.
 
-- Erkannt werden Zeilen mit typischen Babykost-Begriffen (HiPP, Alete, Babylove, Bebivita, Alnatura, Holle, „Gläschen“, „ab 4“ usw.).
-  Die Liste könnt ihr unter *Einstellungen → Erweitert* anpassen.
+## Kassenbon-Erkennung
+
+- Erkannt werden typische Babykost-Begriffe (HiPP, Alete, Babylove, Bebivita, Alnatura, Holle, „Gläschen“, „ab 4“ …), anpassbar unter *Einstellungen → Erweitert*.
 - Mengen wie `2 Stk x 0,95` oder `0,95 x 3` werden automatisch erkannt.
-- Vor dem Übernehmen seht ihr alle Treffer und könnt Sorte, Marke und Anzahl korrigieren.
-  Unter „Weitere Positionen“ stehen die restlichen Artikel vom Bon, falls etwas übersehen wurde.
-- Kassenbon-Kürzel wie „HIPP KAR.KART.“ solltet ihr beim ersten Mal umbenennen. Danach schlägt die App die Namen beim Tippen vor.
-- Die Texterkennung lädt beim ersten Mal ca. 10–15 MB nach (Sprachdaten Deutsch), danach kommen sie aus dem Cache.
-- Digitale Bons (z. B. aus der REWE-, Lidl- oder dm-App) könnt ihr als Text einfügen.
+- Vor dem Übernehmen könnt ihr Sorte, Marke und Anzahl korrigieren. Unter „Weitere Positionen“ steht der Rest vom Bon.
+- Beim ersten Mal lädt die Texterkennung ca. 10–15 MB Sprachdaten, danach kommen sie aus dem Cache.
+- Digitale Bons (REWE-, Lidl- oder dm-App) könnt ihr als Text einfügen.
 
 ## Lokal testen
 
 ```bash
 cd app && python3 -m http.server 8000
 ```
-Dann `http://localhost:8000` öffnen und in den Einstellungen unter *Erweitert* die API-URL (`https://gitlab.com/api/v4`) und die Projekt-ID eintragen.
 
 ## Dateien
 
 ```
-.gitlab-ci.yml   Pages-Deployment (nur Default-Branch)
-app/index.html   Oberfläche
-app/app.js       Logik + GitLab-API
-app/receipt.js   Kassenbon-Parser
-app/style.css    Design (inkl. Dark Mode)
-app/config.js    Platzhalter, wird beim Deployment überschrieben
+.github/workflows/pages.yml   Deployment auf GitHub Pages
+app/index.html                Oberfläche
+app/app.js                    Logik + GitHub-API
+app/receipt.js                Kassenbon-Parser
+app/style.css                 Design (inkl. Dark Mode)
+app/config.js                 Name des Daten-Repos
 ```

@@ -1,5 +1,5 @@
 'use strict';
-/* Gläschen-Vorrat – speichert inventory.json im GitLab-Repo (Branch "data") über die GitLab-API. */
+/* Gläschen-Vorrat – speichert inventory.json in einem privaten GitHub-Repo über die GitHub-API. */
 
 const $ = s => document.querySelector(s);
 const PFX = 'glaeschen:';
@@ -11,9 +11,8 @@ const ls = {
 function config() {
   const c = window.APP_CONFIG || {};
   return {
-    apiUrl: (ls.get('apiUrl') || c.apiUrl || 'https://gitlab.com/api/v4').replace(/\/+$/, ''),
-    projectId: ls.get('projectId') || c.projectId || '',
-    branch: c.dataBranch || 'data',
+    apiUrl: 'https://api.github.com',
+    repo: (ls.get('repo') || c.dataRepo || '').trim(),   // "besitzer/repo"
     file: c.dataFile || 'inventory.json',
     token: ls.get('token'),
     user: ls.get('user'),
@@ -27,75 +26,76 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const norm = s => Receipt.fold(String(s || '').trim());
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let server = { data: emptyState(), commit: null };
+let server = { data: emptyState(), commit: null };   // commit = SHA der Datei
 let view = emptyState();
 let queue = Promise.resolve();
 let pending = 0;
 
-/* ---------- GitLab-API ---------- */
+/* ---------- GitHub-API ---------- */
 class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
-async function gl(method, path, body) {
+async function gh(method, path, body) {
   const c = config();
-  const res = await fetch(`${c.apiUrl}/projects/${encodeURIComponent(c.projectId)}${path}`, {
+  const res = await fetch(`${c.apiUrl}/repos/${c.repo}${path}`, {
     method,
     cache: 'no-store',
-    headers: { 'PRIVATE-TOKEN': c.token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: {
+      Authorization: `Bearer ${c.token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
     let msg = res.statusText;
-    try { const j = await res.json(); msg = j.message || j.error || msg; if (typeof msg === 'object') msg = JSON.stringify(msg); } catch { /* ignore */ }
+    try { const j = await res.json(); msg = j.message || msg; } catch { /* ignore */ }
     throw new ApiError(res.status, msg);
   }
   return res.status === 204 ? null : res.json();
 }
 
-const filePath = () => `/repository/files/${encodeURIComponent(config().file)}`;
+const filePath = () => `/contents/${config().file.split('/').map(encodeURIComponent).join('/')}`;
 const b64ToUtf8 = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), ch => ch.charCodeAt(0)));
-
-async function ensureBranch() {
-  const c = config();
-  try { await gl('GET', `/repository/branches/${encodeURIComponent(c.branch)}`); }
-  catch (e) {
-    if (e.status !== 404) throw e;
-    const project = await gl('GET', '');
-    await gl('POST', `/repository/branches?branch=${encodeURIComponent(c.branch)}&ref=${encodeURIComponent(project.default_branch)}`);
-  }
+function utf8ToB64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
 
 async function fetchState() {
-  const c = config();
   try {
-    const f = await gl('GET', `${filePath()}?ref=${encodeURIComponent(c.branch)}`);
-    return { data: normalize(JSON.parse(b64ToUtf8(f.content))), commit: f.last_commit_id };
+    const f = await gh('GET', `${filePath()}?t=${Date.now()}`);
+    return { data: normalize(JSON.parse(b64ToUtf8(f.content))), commit: f.sha };
   } catch (e) {
-    if (e.status === 404 && !/project/i.test(e.message)) { await ensureBranch(); return { data: emptyState(), commit: null }; }
+    if (e.status === 404) {
+      await gh('GET', '');   // wirft 404, wenn das Repo selbst fehlt oder der Token keinen Zugriff hat
+      return { data: emptyState(), commit: null };
+    }
     throw e;
   }
 }
 
 async function persist(mutator, message) {
-  const c = config();
   for (let attempt = 0; ; attempt++) {
     const next = structuredClone(server.data);
     mutator(next);
     next.log = next.log.slice(-300);
-    const body = { branch: c.branch, content: JSON.stringify(next, null, 2) + '\n', commit_message: `${message} [skip ci]`, encoding: 'text' };
+    const body = { message, content: utf8ToB64(JSON.stringify(next, null, 2) + '\n'), ...(server.commit ? { sha: server.commit } : {}) };
     try {
-      if (server.commit) await gl('PUT', filePath(), { ...body, last_commit_id: server.commit });
-      else await gl('POST', filePath(), body);
-      server = await fetchState();
+      const res = await gh('PUT', filePath(), body);
+      server = { data: next, commit: res.content.sha };
       return;
     } catch (e) {
-      // 400 = Datei wurde inzwischen vom anderen Gerät geändert → neu laden und erneut anwenden
-      if (e.status === 400 && attempt < 3) { server = await fetchState(); continue; }
+      // 409/422 = Datei wurde inzwischen vom anderen Gerät geändert → neu laden und erneut anwenden
+      if ((e.status === 409 || e.status === 422) && attempt < 3) { server = await fetchState(); continue; }
       throw e;
     }
   }
 }
 
-/** Änderung sofort anzeigen und im Hintergrund nach GitLab schreiben. */
+/** Änderung sofort anzeigen und im Hintergrund nach GitHub schreiben. */
 function act(mutator, message) {
   mutator(view);
   render();
@@ -112,7 +112,7 @@ function act(mutator, message) {
 
 async function reload(silent) {
   const c = config();
-  if (!c.token || !c.projectId) { openSettings(); return; }
+  if (!c.token || !c.repo) { openSettings(); return; }
   if (pending) return;
   $('#sync').textContent = '⟳ lädt…';
   try {
@@ -368,10 +368,9 @@ function openSettings() {
   const c = config(), f = $('#settingsForm');
   f.user.value = c.user;
   f.token.value = c.token;
-  f.apiUrl.value = ls.get('apiUrl') || (window.APP_CONFIG?.apiUrl || '');
-  f.projectId.value = ls.get('projectId') || (window.APP_CONFIG?.projectId || '');
+  f.repo.value = c.repo;
   f.keywords.value = c.keywords;
-  $('#advanced').open = !f.apiUrl.value || !f.projectId.value;
+  $('#advanced').open = !f.repo.value;
   if (!$('#settingsDialog').open) $('#settingsDialog').showModal();
 }
 
@@ -382,8 +381,7 @@ function saveSettings(e) {
   ls.set('token', f.token.value.trim());
   ls.set('keywords', f.keywords.value.trim() || Receipt.DEFAULT_KEYWORDS.join(', '));
   const cfg = window.APP_CONFIG || {};
-  ls.set('apiUrl', f.apiUrl.value.trim() === (cfg.apiUrl || '') ? '' : f.apiUrl.value.trim());
-  ls.set('projectId', f.projectId.value.trim() === (cfg.projectId || '') ? '' : f.projectId.value.trim());
+  ls.set('repo', f.repo.value.trim() === (cfg.dataRepo || '') ? '' : f.repo.value.trim());
   $('#settingsDialog').close();
   reload();
 }

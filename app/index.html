@@ -102,12 +102,11 @@
     <form id="settingsForm" autocomplete="off">
       <h2>Einstellungen</h2>
       <label>Dein Name (für den Verlauf)<input name="user" placeholder="z. B. Kai"></label>
-      <label>GitLab-Token<input name="token" type="password" required placeholder="glpat-…"></label>
-      <p class="hint">Access Token mit Scope <code>api</code> und mindestens Rolle Developer. Er bleibt nur in diesem Browser gespeichert.</p>
+      <label>GitHub-Token<input name="token" type="password" required placeholder="github_pat_…"></label>
+      <p class="hint">Fine-grained Token nur für das Daten-Repo, Berechtigung „Contents: Read and write“. Er bleibt nur in diesem Browser gespeichert.</p>
       <details id="advanced">
         <summary>Erweitert</summary>
-        <label>GitLab-API-URL<input name="apiUrl" placeholder="https://gitlab.com/api/v4"></label>
-        <label>Projekt-ID<input name="projectId" placeholder="12345678"></label>
+        <label>Daten-Repo<input name="repo" placeholder="kaiwendt92/glaeschen-daten"></label>
         <label>Suchbegriffe für den Kassenbon (kommagetrennt)<textarea name="keywords" rows="3"></textarea></label>
         <button type="button" id="resetKeywords" class="link">Standard-Suchbegriffe wiederherstellen</button>
       </details>

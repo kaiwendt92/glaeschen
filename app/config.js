@@ -1,8 +1,5 @@
-// Wird beim Deployment über GitLab Pages automatisch überschrieben (siehe .gitlab-ci.yml).
-// Für lokale Tests hier Projekt-ID und API-URL eintragen oder in der App unter "Einstellungen" setzen.
+// Privates Repo, in dem der Vorrat (inventory.json) gespeichert wird.
 window.APP_CONFIG = {
-  apiUrl: '',
-  projectId: '',
-  dataBranch: 'data',
+  dataRepo: 'kaiwendt92/glaeschen-daten',
   dataFile: 'inventory.json',
 };
