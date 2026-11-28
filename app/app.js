@@ -20,8 +20,13 @@ function config() {
   };
 }
 
-const emptyState = () => ({ version: 1, items: [], log: [] });
-const normalize = d => ({ version: 1, items: Array.isArray(d?.items) ? d.items : [], log: Array.isArray(d?.log) ? d.log : [] });
+const emptyState = () => ({ version: 1, items: [], log: [], barcodes: {} });
+const normalize = d => ({
+  version: 1,
+  items: Array.isArray(d?.items) ? d.items : [],
+  log: Array.isArray(d?.log) ? d.log : [],
+  barcodes: d?.barcodes && typeof d.barcodes === 'object' ? d.barcodes : {},   // EAN → { id, name, brand }
+});
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const norm = s => Receipt.fold(String(s || '').trim());
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -371,6 +376,177 @@ function saveSettings(e) {
   reload();
 }
 
+/* ---------- Barcode scannen & austragen ---------- */
+const ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+let zxingLoading, scanReader = null, scanStream = null, scanBusy = false;
+
+function loadZxing() {
+  if (window.ZXing) return Promise.resolve();
+  zxingLoading ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = ZXING_URL; s.onload = resolve;
+    s.onerror = () => { zxingLoading = null; reject(new Error('Scanner konnte nicht geladen werden (offline?)')); };
+    document.head.appendChild(s);
+  });
+  return zxingLoading;
+}
+
+function stopCamera() {
+  try { scanReader?.reset(); } catch { /* ignore */ }
+  scanReader = null;
+  if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  const v = $('#scanVideo'); if (v) v.srcObject = null;
+}
+
+async function startCamera() {
+  scanBusy = false;
+  $('#scanCamera').hidden = false;
+  $('#scanResult').hidden = true;
+  $('#scanAgain').hidden = true;
+  const status = $('#scanStatus');
+  status.textContent = 'Kamera wird gestartet…';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Dieser Browser erlaubt keinen Kamerazugriff.');
+    const video = $('#scanVideo');
+    // Native Erkennung (Chrome/Android), sonst ZXing (iPhone/iPad, Firefox)
+    if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('ean_13')) {
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+      video.srcObject = scanStream; await video.play();
+      const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+      status.textContent = 'Barcode des Gläschens in den Rahmen halten.';
+      const loop = async () => {
+        if (!scanStream || scanBusy) return;
+        try { const codes = await detector.detect(video); if (codes[0]) return onBarcode(codes[0].rawValue); } catch { /* weiter */ }
+        requestAnimationFrame(loop);
+      };
+      loop();
+    } else {
+      await loadZxing();
+      const hints = new Map();
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]);
+      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+      scanReader = new ZXing.BrowserMultiFormatReader(hints, 200);
+      status.textContent = 'Barcode des Gläschens in den Rahmen halten.';
+      await scanReader.decodeFromConstraints({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }, video, result => {
+        if (result && !scanBusy) onBarcode(result.getText());
+      });
+    }
+  } catch (e) {
+    stopCamera();
+    status.textContent = (e.name === 'NotAllowedError' ? 'Kamerazugriff wurde nicht erlaubt. Bitte in den Browser-Einstellungen erlauben.' : e.message) + ' Du kannst die Nummer unter dem Barcode auch eintippen.';
+    document.querySelector('#scanCamera details').open = true;
+  }
+}
+
+function openScan() {
+  if (!config().token) { openSettings(); return; }
+  $('#scanDialog').showModal();
+  startCamera();
+}
+
+function feedback() { try { navigator.vibrate?.(80); } catch { /* ignore */ } }
+
+/** Gemerkten Artikel zum Barcode finden (per ID, sonst per Name). */
+function itemForBarcode(ean) {
+  const ref = view.barcodes?.[ean];
+  if (!ref) return null;
+  return view.items.find(i => i.id === ref.id) ||
+    view.items.find(i => norm(i.name) === norm(ref.name) && norm(i.brand) === norm(ref.brand)) || null;
+}
+
+function onBarcode(ean) {
+  if (scanBusy) return;
+  scanBusy = true;
+  feedback();
+  stopCamera();
+  const it = itemForBarcode(ean);
+  if (it && it.count > 0) return consumeScanned(it, ean);
+  showPicker(ean, it);
+}
+
+function consumeScanned(it, ean, remember) {
+  const id = it.id;
+  act(d => {
+    if (remember) d.barcodes[ean] = { id, name: it.name, brand: it.brand || '' };
+    applyAdd(d, { id }, -1, 'gescannt');
+  }, `Gescannt: −1 ${label(it)}`);
+  const now = view.items.find(i => i.id === id);
+  showScanResult(`
+    <div class="scan-ok">
+      <div class="big-check">✓</div>
+      <div class="what">${esc(label(it))}</div>
+      <div class="hint">ausgetragen – noch ${now ? now.count : 0} im Schrank</div>
+      <button type="button" class="link" id="undoScan">Rückgängig</button>
+      ${remember ? '' : '<br><button type="button" class="link" id="reassign">Falsches Gläschen? Neu zuordnen</button>'}
+    </div>`);
+  $('#undoScan').onclick = () => {
+    act(d => applyAdd(d, { id }, +1, 'Scan rückgängig'), `Scan rückgängig: ${label(it)}`);
+    showScanResult('<div class="scan-ok"><div class="what">Rückgängig gemacht</div></div>');
+  };
+  const re = $('#reassign');
+  if (re) re.onclick = () => {
+    act(d => { applyAdd(d, { id }, +1, 'Scan rückgängig'); delete d.barcodes[ean]; }, `Barcode-Zuordnung gelöscht: ${label(it)}`);
+    showPicker(ean, null);
+  };
+}
+
+function showScanResult(html) {
+  $('#scanCamera').hidden = true;
+  $('#scanResult').hidden = false;
+  $('#scanResult').innerHTML = html;
+  $('#scanAgain').hidden = false;
+}
+
+async function lookupProduct(ean) {
+  try {
+    const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 4000);
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=product_name,product_name_de,brands`, { signal: ctrl.signal });
+    const j = await r.json();
+    if (j.status !== 1 || !j.product) return null;
+    return { name: j.product.product_name_de || j.product.product_name || '', brand: (j.product.brands || '').split(',')[0].trim() };
+  } catch { return null; }
+}
+
+function similarity(a, b) {
+  const words = s => new Set(norm(s).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['bio', 'mit', 'und', 'dem', 'monat'].includes(w)));
+  const A = words(a), B = words(b);
+  if (!A.size || !B.size) return 0;
+  let hit = 0; A.forEach(w => { if ([...B].some(x => x.startsWith(w) || w.startsWith(x))) hit++; });
+  return hit / Math.min(A.size, B.size);
+}
+
+async function showPicker(ean, emptyItem) {
+  showScanResult(`<p class="hint">Barcode ${esc(ean)} – suche Produkt…</p>`);
+  $('#scanAgain').hidden = true;
+  const product = await lookupProduct(ean);
+  const productLabel = product ? [product.brand, product.name].filter(Boolean).join(' ') : '';
+  const stock = view.items.filter(i => i.count > 0)
+    .map(i => ({ i, score: productLabel ? similarity(productLabel, label(i)) : 0 }))
+    .sort((a, b) => b.score - a.score || label(a.i).localeCompare(label(b.i), 'de'));
+  const best = stock[0]?.score >= 0.5 ? stock[0].i.id : null;
+
+  showScanResult(`
+    ${emptyItem ? `<p class="hint warn">„${esc(label(emptyItem))}“ ist laut Vorrat schon aufgebraucht.</p>` : ''}
+    <p><b>Welches Gläschen ist das?</b><br><span class="hint">${productLabel ? 'Erkannt: ' + esc(productLabel) + '. ' : ''}Einmal auswählen, ab dann wird es automatisch erkannt.</span></p>
+    <input id="pickSearch" type="search" placeholder="Suchen…" autocomplete="off">
+    <ul class="pick-list" id="pickList"></ul>`);
+  $('#scanAgain').hidden = false;
+  const renderList = () => {
+    const q = norm($('#pickSearch').value);
+    $('#pickList').innerHTML = stock.filter(s => !q || norm(label(s.i)).includes(q)).map(s => `
+      <li><button type="button" data-pick="${esc(s.i.id)}" class="${s.i.id === best ? 'suggested' : ''}">
+        <span>${esc(label(s.i))}</span><small>${s.i.count}×${s.i.id === best ? ' · Vorschlag' : ''}</small></button></li>`).join('') ||
+      '<li class="empty-hint">Keine passenden Gläschen im Vorrat.</li>';
+  };
+  renderList();
+  $('#pickSearch').addEventListener('input', renderList);
+  $('#pickList').addEventListener('click', e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    const it = view.items.find(i => i.id === b.dataset.pick);
+    if (it) consumeScanned(it, ean, true);
+  });
+}
+
 /* ---------- Gerät verbinden (QR-Code) ---------- */
 let qrLoading;
 function loadQr() {
@@ -433,6 +609,10 @@ function init() {
 
   $('#search').addEventListener('input', render);
   $('#addBtn').addEventListener('click', () => openItemDialog());
+  $('#scanBtn').addEventListener('click', openScan);
+  $('#scanAgain').addEventListener('click', startCamera);
+  $('#scanDialog').addEventListener('close', stopCamera);
+  $('#eanForm').addEventListener('submit', e => { e.preventDefault(); const v = e.target.ean.value.trim(); e.target.reset(); scanBusy = false; onBarcode(v); });
   $('#receiptBtn').addEventListener('click', openReceipt);
   $('#settingsBtn').addEventListener('click', openSettings);
   $('#sync').addEventListener('click', () => reload());

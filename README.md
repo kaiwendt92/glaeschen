@@ -4,6 +4,7 @@ Kleine Web-App, mit der ihr seht, welche Babygläschen noch im Schrank stehen.
 
 - **Kassenbon fotografieren oder Bestellung hochladen** (PDF, E-Mail als .eml, HTML, Screenshot, eingefügter Text) → Gläschen werden erkannt, ihr prüft kurz und übernehmt sie
 - **Manuell hinzufügen**, **bearbeiten** oder **entfernen**
+- **Gläschen scannen & austragen:** Barcode mit der Handykamera scannen. Beim ersten Mal wählt ihr einmal das passende Gläschen aus dem Vorrat, danach wird es automatisch ausgetragen. Die Zuordnung ist für beide Geräte gespeichert. Produktnamen werden bei [Open Food Facts](https://world.openfoodfacts.org) nachgeschlagen, dafür wird nur die Barcode-Nummer übertragen.
 - **−/+** direkt in der Liste, wenn ein Gläschen gegessen wurde
 - MHD optional (gelb: läuft in ≤ 14 Tagen ab, rot: abgelaufen)
 - Liste „Aufgebraucht – nachkaufen?“ und Verlauf, wer was geändert hat

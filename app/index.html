@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-title" content="Gläschen">
   <title>Gläschen-Vorrat</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫙</text></svg>">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header>
@@ -23,8 +23,9 @@
       <span id="total" class="big">0</span>
       <span><span id="totalLabel">Gläschen im Schrank</span><br><small id="sorts">0 Sorten</small></span>
     </div>
+    <button id="scanBtn" class="scan-btn">📷 Gläschen scannen &amp; austragen</button>
     <div class="actions">
-      <button id="receiptBtn" class="primary">📄 Bon / Bestellung</button>
+      <button id="receiptBtn" class="secondary">📄 Bon / Bestellung</button>
       <button id="addBtn" class="secondary">＋ Manuell</button>
     </div>
     <input id="search" type="search" placeholder="Suchen, z. B. Karotte" autocomplete="off">
@@ -116,6 +117,25 @@
     </form>
   </dialog>
 
+  <!-- Barcode scannen -->
+  <dialog id="scanDialog" class="wide">
+    <h2>Gläschen scannen</h2>
+    <div id="scanCamera">
+      <div class="video-wrap"><video id="scanVideo" playsinline muted></video><div class="aim"></div></div>
+      <p id="scanStatus" class="hint">Barcode des Gläschens in den Rahmen halten.</p>
+      <details>
+        <summary>Kamera geht nicht? Nummer eintippen</summary>
+        <form id="eanForm" class="row-inline"><input name="ean" inputmode="numeric" pattern="[0-9]{8,14}" placeholder="z. B. 4062300279773" required><button class="secondary">OK</button></form>
+      </details>
+    </div>
+    <div id="scanResult" hidden></div>
+    <div class="buttons">
+      <span class="spacer"></span>
+      <button type="button" id="scanAgain" class="secondary" hidden>Nächstes scannen</button>
+      <button type="button" data-close="1" class="primary">Fertig</button>
+    </div>
+  </dialog>
+
   <!-- Gerät verbinden -->
   <dialog id="pairDialog">
     <h2>Weiteres Gerät verbinden</h2>
@@ -136,6 +156,6 @@
   <script src="config.js?v=5"></script>
   <script src="receipt.js?v=7"></script>
   <script src="docs.js?v=7"></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
